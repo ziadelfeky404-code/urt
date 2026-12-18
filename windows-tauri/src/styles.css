@@ -90,3 +90,34 @@ label { display:flex; flex-direction: column; gap: 6px; color: #d9e2f2; font-siz
 .stream-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .log { background: #0d121b; border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 120px; max-height: 220px; overflow: auto; font-family: Consolas, monospace; font-size: 12px; line-height: 1.5; }
 .log-line { padding: 2px 0; color: #d7deea; }
+
+/* ---- Catalog additions: v2 unified layout ---- */
+.device-select { max-width: 300px; }
+.end-align { align-items: flex-end; justify-content: flex-end; }
+.info-panel { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-height: 44px; }
+.info-panel .status-item { margin: 4px 0; }
+.touchpad {
+  height: 150px; border: 1px dashed #4d6ea8; border-radius: 12px; background:
+    repeating-linear-gradient(45deg, #131a27, #131a27 10px, #151d2b 10px, #151d2b 20px);
+  display: flex; align-items: center; justify-content: center; color: var(--muted);
+  cursor: crosshair; user-select: none; touch-action: none;
+}
+.preview-wrap { display: flex; gap: 12px; flex-wrap: wrap; }
+.preview { width: 420px; max-width: 100%; height: 260px; background: #0d121b; border: 1px solid var(--line); border-radius: 10px; object-fit: contain; }
+.preview.snapshot { width: 260px; height: 200px; }
+.level-wrap { display: flex; align-items: center; gap: 12px; }
+.level-bar { flex: 1; height: 18px; border-radius: 9px; background: linear-gradient(90deg, #1c2738, #26354d); overflow: hidden; position: relative; }
+.level-bar::after { content: ""; display: block; height: 100%; width: var(--level, 0%); background: linear-gradient(90deg, var(--ok), var(--warn), var(--danger)); transition: width 120ms linear; }
+.player-select { max-width: 180px; }
+.dual-pane { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .dual-pane { grid-template-columns: 1fr; } }
+.pane { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.pane h3 { margin: 0 0 10px; font-size: 15px; }
+.file-list { margin-top: 10px; max-height: 220px; overflow: auto; font-family: Consolas, monospace; font-size: 12px; }
+.file-row { padding: 4px 6px; border-bottom: 1px solid #1f293b; cursor: pointer; }
+.file-row:hover { background: #1b2435; }
+.progress-track { height: 8px; background: #111722; border-radius: 4px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 200ms; }
+.command-btn { position: relative; }
+.command-btn .cmd-remove { margin-left: 8px; color: #ff9a9a; }
+.muted.small { font-size: 12px; }
