@@ -1,25 +1,33 @@
 # URT Phone Tools — Android Companion
 
-Android companion application for **URT Phone Tools** (Universal Remote Toolkit), built in Kotlin and Jetpack Compose to pair with the Windows Rust/egui desktop application over Wi-Fi and USB.
+Android companion application for **URT (Universal Remote Toolkit)** built in Kotlin and Jetpack Compose to pair with the Windows Tauri 2 + Rust desktop app over Wi-Fi and USB.
 
-## Core Capabilities
+## Live Local Servers & Ports
 
-- **Discovery & Pairing**: Real `NsdManager` mDNS discovery (`_urt._tcp.`, `_kdeconnect._tcp.`, `_adb-tls-connect._tcp.`, `_scrcpy._tcp.`), USB Host OTG detection, CameraX + ZXing QR code scanner/generator, PIN pairing, and `EncryptedSharedPreferences` credential storage with `BiometricPrompt` gating.
-- **Camera Streaming**: Live CameraX viewfinder (`PreviewView` + `ImageAnalysis`), 720p/1080p, 30/60fps, H.264/VP8 SDP offer signaling over TLS 1.3 WebSocket, and RFC 5389 STUN ICE reflexive candidate probing.
-- **Wireless Microphone**: Real 48kHz `AudioRecord` capture, animated VU meter with live dBFS readout, software pre-gain (`0.5x–3.0x`), and Opus RED/FEC resilience toggle.
-- **Screen Mirroring (scrcpy)**: Configurable resolution, bitrate, FPS, H.264/H.265 codec, stay-awake/show-touches flags, interactive remote touch/key control channel, and ADB-over-Wi-Fi diagnostics.
-- **KDE Connect**: TCP 1714–1764 protocol packets (`kdeconnect.identity`, `kdeconnect.ping`, `kdeconnect.battery`, `kdeconnect.clipboard`), live battery/clipboard integration, and per-plugin toggles.
-- **Bidirectional File Transfer**: Embedded HTTP/1.1 LAN file server (`:8080`) with `Accept-Ranges: bytes` resumable downloads, zero-permission SAF/Photo Picker selection, and `WorkManager` upload queue with progress notifications.
-- **UI & Security**: Material 3 (Light/Dark/System), responsive `NavigationBar` + `NavigationRail`, Arabic RTL localization (`values-ar`), TLS 1.3 enforced (`usesCleartextTraffic="false"`), foreground service (`camera|microphone|dataSync`), and live diagnostic log viewer/export.
+| Service | Protocol | Bind / Port | Endpoints / Format |
+| --- | --- | --- | --- |
+| **Control Channel** (`UrtControlService`) | TCP NDJSON | `0.0.0.0:8765` | Line-delimited UTF-8 JSON commands (see `protocol.json`) |
+| **Camera Stream** (`CamDroidServer`) | HTTP | `0.0.0.0:4747` | `GET /video` (MJPEG), `GET /snapshot`, `GET /status` |
+| **Microphone Stream** (`WoMicAudioServer`) | TCP | `0.0.0.0:8123` | 16-bit PCM mono LE, 16 kHz (640B/20ms) or 48 kHz |
+| **Microphone Status & WAV** | HTTP | `0.0.0.0:8124` | `GET /status`, `GET /audio.wav` |
+| **LAN File Server** (`LanFileServer`) | HTTP Range | `0.0.0.0:8080` | `GET /files`, `GET /files/{id}` (`Accept-Ranges: bytes`) |
 
-## Build & Run
+## Core Android Services
 
-1. Open the project in Android Studio (JDK 21, Android SDK 36, Gradle 9.3.1).
-2. Run unit tests:
-   ```bash
-   ./gradlew :app:testDebugUnitTest
-   ```
-3. Build debug APK:
-   ```bash
-   ./gradlew :app:assembleDebug
-   ```
+- **`UrtControlService`**: Foreground service with `PARTIAL_WAKE_LOCK` and clean teardown of sockets, Camera, AudioRecord, and WakeLock on stop.
+- **`UrtNotificationListenerService`**: Live notification feed, `cancelNotification`, `RemoteInput` inline replies, and per-package blocklist.
+- **`UrtAccessibilityService`**: `dispatchGesture` pointer/click, `performGlobalAction` system keys, `ACTION_SET_TEXT` text entry, and API 30+ `takeScreenshot` (`ERR_SECURE` on `FLAG_SECURE`).
+
+## Security
+
+- Sensitive commands on port `8765` require a paired `device_token` stored in `EncryptedSharedPreferences`.
+- `ping`, `get_info`, and `pair` are permitted without a token; pairing uses a 6-digit code with a 120s TTL and 5-attempt rate limit (60s lockout).
+- `run_command` enforces a strict whitelist (`lock`, `open_folder`, `sleep`, `screenshot`, `ring_device`).
+- `file_op` is strictly sandboxed inside `Downloads/URT`.
+
+## Build & Test
+
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug
+```

@@ -25,3 +25,6 @@ data object FileTransferRoute
 
 @Serializable
 data object SettingsRoute
+
+@Serializable
+data object MeetingDeckRoute

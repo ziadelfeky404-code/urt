@@ -554,59 +554,6 @@ impl PhoneManager {
         Ok(out.trim().to_string())
     }
 
-    /// List files on the phone via `adb shell ls`.
-    pub async fn adb_shell_list(&self, device_id: &str, path: &str) -> Result<String> {
-        let output = Command::new(tool_path("adb"))
-            .args(["-s", device_id, "shell", "ls", "-la", path])
-            .output()
-            .await?;
-        let out = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        if !output.status.success() {
-            return Err(anyhow!(out.trim().to_string()));
-        }
-        Ok(out.trim().to_string())
-    }
-
-    /// Send a real Android key event via `adb shell input keyevent`.
-    /// Accepts numeric codes or names (BACK, HOME, APP_SWITCH, POWER, ...).
-    pub async fn adb_keyevent(&self, device_id: &str, key: &str) -> Result<String> {
-        let output = Command::new(tool_path("adb"))
-            .args(["-s", device_id, "shell", "input", "keyevent", key])
-            .output()
-            .await?;
-        let out = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        if !output.status.success() {
-            return Err(anyhow!(out.trim().to_string()));
-        }
-        Ok(out.trim().to_string())
-    }
-
-    /// Capture the phone screen with `adb exec-out screencap -p` into a local file.
-    pub async fn adb_screencap(&self, device_id: &str, path: &str) -> Result<String> {
-        let mut child = Command::new(tool_path("adb"))
-            .args(["-s", device_id, "exec-out", "screencap", "-p"])
-            .stdout(std::process::Stdio::piped())
-            .spawn()?;
-        let mut file = tokio::fs::File::create(path).await
-            .with_context(|| format!("Cannot create screenshot file {}", path))?;
-        if let Some(mut stdout) = child.stdout.take() {
-            tokio::io::copy(&mut stdout, &mut file).await?;
-        }
-        let status = child.wait().await?;
-        if !status.success() {
-            return Err(anyhow!("screencap failed on device {}", device_id));
-        }
-        Ok(path.to_string())
-    }
-
     pub async fn kdeconnect_ping(&self, device: &str) -> Result<String> {
         let name = device.strip_prefix("kde:").unwrap_or(device);
         let output = Command::new(tool_path("kdeconnect-cli"))

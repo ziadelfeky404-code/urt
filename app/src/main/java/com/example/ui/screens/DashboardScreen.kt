@@ -87,6 +87,7 @@ fun DashboardScreen(
     onOpenScreenMirror: () -> Unit,
     onOpenKdeConnect: () -> Unit,
     onOpenFileTransfer: () -> Unit,
+    onOpenMeetingDeck: () -> Unit,
     onStopStream: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -162,6 +163,12 @@ fun DashboardScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontFamily = MonoFontFamily,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "Ports: 8765 (Ctrl) • 4747 (Cam) • 8123/8124 (Mic) • 8080 (Files)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = MonoFontFamily,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -475,6 +482,54 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = "Open File Transfer",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    // Meeting Deck Card (Zoom / Google Meet / Teams)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feature_meeting_card")
+                            .clickable(onClick = onOpenMeetingDeck),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Computer,
+                                    contentDescription = Capability.MEETING_DECK.displayName,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(10.dp)
+                                        .size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = Capability.MEETING_DECK.displayName,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = Capability.MEETING_DECK.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Open Meeting Deck",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

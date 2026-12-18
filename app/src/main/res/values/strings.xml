@@ -29,4 +29,5 @@
     <string name="default_stream_settings_label">Default Stream Settings</string>
     <string name="stop_stream">Stop</string>
     <string name="start_stream">Start</string>
+    <string name="accessibility_service_desc">Enables URT Phone Tools remote pointer gestures, system keys, text entry, and screenshots when paired with your trusted PC.</string>
 </resources>

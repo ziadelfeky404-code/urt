@@ -33,13 +33,24 @@ class PreferencesRepository(private val context: Context) {
         val SCRCPY_TOUCHES = booleanPreferencesKey("scrcpy_touches")
         val KDE_BATTERY = booleanPreferencesKey("kde_battery")
         val KDE_CLIPBOARD = booleanPreferencesKey("kde_clipboard")
+        val KDE_AUTO_CLIPBOARD = booleanPreferencesKey("kde_auto_clipboard")
+        val KDE_CLIPBOARD_PAUSED = booleanPreferencesKey("kde_clipboard_paused")
         val KDE_NOTIFICATIONS = booleanPreferencesKey("kde_notifications")
         val KDE_SMS = booleanPreferencesKey("kde_sms")
         val KDE_FILESYSTEM = booleanPreferencesKey("kde_filesystem")
         val KDE_PING = booleanPreferencesKey("kde_ping")
+        val KDE_MEDIA = booleanPreferencesKey("kde_media")
+        val KDE_REMOTE_INPUT = booleanPreferencesKey("kde_remote_input")
+        val KDE_COMMANDS = booleanPreferencesKey("kde_commands")
         val AUTO_START_BOOT = booleanPreferencesKey("auto_start_boot")
         val MIC_GAIN = floatPreferencesKey("mic_gain")
         val OPUS_FEC = booleanPreferencesKey("opus_fec")
+        val SCRCPY_PROFILE = stringPreferencesKey("scrcpy_profile")
+        val SCRCPY_FIT_MODE = stringPreferencesKey("scrcpy_fit_mode")
+        val SCRCPY_HW_ACCEL = booleanPreferencesKey("scrcpy_hw_accel")
+        val SCRCPY_AUDIO = booleanPreferencesKey("scrcpy_audio")
+        val SCRCPY_PRIVACY_DIM = booleanPreferencesKey("scrcpy_privacy_dim")
+        val SCRCPY_AUTO_RECONNECT = booleanPreferencesKey("scrcpy_auto_reconnect")
     }
 
     val themeModeFlow: Flow<AppThemeMode> = context.dataStore.data.map { prefs ->
@@ -55,13 +66,23 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val scrcpySettingsFlow: Flow<ScrcpySettings> = context.dataStore.data.map { prefs ->
+        val profile = com.example.model.QualityProfile.entries
+            .firstOrNull { it.name == prefs[Keys.SCRCPY_PROFILE] } ?: com.example.model.QualityProfile.BALANCED
+        val fitMode = com.example.model.DisplayFitMode.entries
+            .firstOrNull { it.name == prefs[Keys.SCRCPY_FIT_MODE] } ?: com.example.model.DisplayFitMode.FIT
         ScrcpySettings(
             resolution = prefs[Keys.SCRCPY_RESOLUTION] ?: "1920x1080",
             bitrateMbps = prefs[Keys.SCRCPY_BITRATE] ?: 8,
             fps = prefs[Keys.SCRCPY_FPS] ?: 60,
             codec = prefs[Keys.SCRCPY_CODEC] ?: "H.264",
             stayAwake = prefs[Keys.SCRCPY_AWAKE] ?: true,
-            showTouches = prefs[Keys.SCRCPY_TOUCHES] ?: true
+            showTouches = prefs[Keys.SCRCPY_TOUCHES] ?: true,
+            qualityProfile = profile,
+            displayFitMode = fitMode,
+            hwAcceleration = prefs[Keys.SCRCPY_HW_ACCEL] ?: true,
+            audioEnabled = prefs[Keys.SCRCPY_AUDIO] ?: true,
+            privacyDim = prefs[Keys.SCRCPY_PRIVACY_DIM] ?: false,
+            autoReconnect = prefs[Keys.SCRCPY_AUTO_RECONNECT] ?: true
         )
     }
 
@@ -69,10 +90,15 @@ class PreferencesRepository(private val context: Context) {
         KdeConnectPluginConfig(
             batteryEnabled = prefs[Keys.KDE_BATTERY] ?: true,
             clipboardEnabled = prefs[Keys.KDE_CLIPBOARD] ?: true,
+            autoClipboardSync = prefs[Keys.KDE_AUTO_CLIPBOARD] ?: true,
+            clipboardPaused = prefs[Keys.KDE_CLIPBOARD_PAUSED] ?: false,
             notificationsEnabled = prefs[Keys.KDE_NOTIFICATIONS] ?: true,
             smsEnabled = prefs[Keys.KDE_SMS] ?: false,
             fileSystemEnabled = prefs[Keys.KDE_FILESYSTEM] ?: true,
-            pingEnabled = prefs[Keys.KDE_PING] ?: true
+            pingEnabled = prefs[Keys.KDE_PING] ?: true,
+            mediaControlEnabled = prefs[Keys.KDE_MEDIA] ?: true,
+            remoteInputEnabled = prefs[Keys.KDE_REMOTE_INPUT] ?: true,
+            commandsEnabled = prefs[Keys.KDE_COMMANDS] ?: true
         )
     }
 
@@ -100,6 +126,12 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.SCRCPY_CODEC] = settings.codec
             it[Keys.SCRCPY_AWAKE] = settings.stayAwake
             it[Keys.SCRCPY_TOUCHES] = settings.showTouches
+            it[Keys.SCRCPY_PROFILE] = settings.qualityProfile.name
+            it[Keys.SCRCPY_FIT_MODE] = settings.displayFitMode.name
+            it[Keys.SCRCPY_HW_ACCEL] = settings.hwAcceleration
+            it[Keys.SCRCPY_AUDIO] = settings.audioEnabled
+            it[Keys.SCRCPY_PRIVACY_DIM] = settings.privacyDim
+            it[Keys.SCRCPY_AUTO_RECONNECT] = settings.autoReconnect
         }
     }
 
@@ -107,10 +139,15 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit {
             it[Keys.KDE_BATTERY] = config.batteryEnabled
             it[Keys.KDE_CLIPBOARD] = config.clipboardEnabled
+            it[Keys.KDE_AUTO_CLIPBOARD] = config.autoClipboardSync
+            it[Keys.KDE_CLIPBOARD_PAUSED] = config.clipboardPaused
             it[Keys.KDE_NOTIFICATIONS] = config.notificationsEnabled
             it[Keys.KDE_SMS] = config.smsEnabled
             it[Keys.KDE_FILESYSTEM] = config.fileSystemEnabled
             it[Keys.KDE_PING] = config.pingEnabled
+            it[Keys.KDE_MEDIA] = config.mediaControlEnabled
+            it[Keys.KDE_REMOTE_INPUT] = config.remoteInputEnabled
+            it[Keys.KDE_COMMANDS] = config.commandsEnabled
         }
     }
 

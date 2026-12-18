@@ -68,6 +68,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.QrCodeHelper
 import com.example.model.QrPairingPayload
 import com.example.model.TransportType
@@ -82,6 +83,7 @@ import java.util.concurrent.Executors
 @Composable
 fun PairingScreen(
     uiState: MainUiState,
+    suite: com.example.data.UrtSuiteCoordinator,
     onRefreshDevices: () -> Unit,
     onPairHost: (name: String, ip: String, wsPort: Int, pin: String, certPin: String) -> Unit,
     onRemoveHost: (String) -> Unit,
@@ -91,6 +93,15 @@ fun PairingScreen(
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     var selectedTab by remember { mutableIntStateOf(0) }
+    val localPairCode by suite.localPairCode.collectAsStateWithLifecycle()
+    val pendingRequest by suite.pendingPairRequest.collectAsStateWithLifecycle()
+    var nowSec by remember { mutableStateOf(System.currentTimeMillis() / 1000L) }
+    androidx.compose.runtime.LaunchedEffect(localPairCode) {
+        while (localPairCode != null) {
+            nowSec = System.currentTimeMillis() / 1000L
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
 
     var hostName by remember { mutableStateOf("Windows PC") }
     var hostIp by remember { mutableStateOf("") }
@@ -137,6 +148,55 @@ fun PairingScreen(
         }
 
         if (selectedTab == 0) {
+            pendingRequest?.let { req ->
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Incoming Pair Request: ${req.peerName}", style = MaterialTheme.typography.titleMedium)
+                            Text("IP: ${req.peerIp} • Verify Code: ${req.code}", fontFamily = MonoFontFamily)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = suite::acceptPendingPair, modifier = Modifier.weight(1f).testTag("pair_accept_btn")) {
+                                    Text("Accept")
+                                }
+                                OutlinedButton(onClick = suite::rejectPendingPair, modifier = Modifier.weight(1f).testTag("pair_reject_btn")) {
+                                    Text("Reject")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("6-Digit Pairing Code (TTL 120s)", style = MaterialTheme.typography.titleSmall)
+                            val active = localPairCode
+                            val remaining = if (active != null) (active.second - nowSec).coerceAtLeast(0L) else 0L
+                            Text(
+                                text = if (active != null && remaining > 0) "${active.first}  (${remaining}s left)" else "Tap Generate to allow PC pairing",
+                                fontFamily = MonoFontFamily,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        FilledTonalButton(onClick = suite::generateLocalPairCode, modifier = Modifier.testTag("generate_pair_code_btn")) {
+                            Text("Generate")
+                        }
+                    }
+                }
+            }
+
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),

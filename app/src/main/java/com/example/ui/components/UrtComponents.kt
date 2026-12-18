@@ -62,6 +62,7 @@ fun capabilityIcon(capability: Capability): ImageVector = when (capability) {
     Capability.SMS -> Icons.Filled.Sms
     Capability.BATTERY -> Icons.Filled.BatteryChargingFull
     Capability.KDE_CONNECT -> Icons.Filled.Link
+    Capability.MEETING_DECK -> Icons.Filled.Videocam
 }
 
 @Composable

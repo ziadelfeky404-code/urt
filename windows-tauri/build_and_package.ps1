@@ -8,12 +8,12 @@
 $ErrorActionPreference = "Stop"
 
 Write-Host "[1/3] Building release EXE (this embeds ADB + scrcpy, ~30MB)..." -ForegroundColor Yellow
-Push-Location "D:\projects\URT-PhoneTools\windows-tauri\src-tauri"
+Push-Location "D:\projects\urt-tauri\src-tauri"
 cargo build --release
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Build failed" }
 Pop-Location
 
-$src = "D:\projects\URT-PhoneTools\windows-tauri\src-tauri\target\release\urt-tauri.exe"
+$src = "D:\projects\urt-tauri\src-tauri\target\release\urt-tauri.exe"
 if (-not (Test-Path $src)) { throw "EXE not found: $src" }
 
 Write-Host "[2/3] Copying to delivery locations..." -ForegroundColor Yellow

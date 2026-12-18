@@ -74,6 +74,7 @@ import com.example.ui.navigation.CameraRoute
 import com.example.ui.navigation.DashboardRoute
 import com.example.ui.navigation.FileTransferRoute
 import com.example.ui.navigation.KdeConnectRoute
+import com.example.ui.navigation.MeetingDeckRoute
 import com.example.ui.navigation.MicRoute
 import com.example.ui.navigation.PairingRoute
 import com.example.ui.navigation.ScreenMirrorRoute
@@ -82,6 +83,7 @@ import com.example.ui.screens.CameraScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FileTransferScreen
 import com.example.ui.screens.KdeConnectScreen
+import com.example.ui.screens.MeetingDeckScreen
 import com.example.ui.screens.MicScreen
 import com.example.ui.screens.PairingScreen
 import com.example.ui.screens.ScreenMirrorScreen
@@ -140,16 +142,18 @@ fun UrtApp(
     )
 
     val isSubDetailRoute = destination?.let { dest ->
-        dest.hasRoute<MicRoute>() || dest.hasRoute<ScreenMirrorRoute>() || dest.hasRoute<KdeConnectRoute>()
+        dest.hasRoute<MicRoute>() || dest.hasRoute<ScreenMirrorRoute>() ||
+            dest.hasRoute<KdeConnectRoute>() || dest.hasRoute<MeetingDeckRoute>()
     } == true
 
     val screenTitle = when {
         destination?.hasRoute<PairingRoute>() == true -> stringResource(R.string.nav_pairing)
-        destination?.hasRoute<CameraRoute>() == true -> "Camera Stream"
-        destination?.hasRoute<MicRoute>() == true -> "Wireless Microphone"
-        destination?.hasRoute<ScreenMirrorRoute>() == true -> "Screen Mirroring (scrcpy)"
+        destination?.hasRoute<CameraRoute>() == true -> "CamDroid (:4747)"
+        destination?.hasRoute<MicRoute>() == true -> "WO Mic (:8123)"
+        destination?.hasRoute<ScreenMirrorRoute>() == true -> "Remote Screen (scrcpy)"
         destination?.hasRoute<KdeConnectRoute>() == true -> "KDE Connect"
-        destination?.hasRoute<FileTransferRoute>() == true -> "LAN File Transfer"
+        destination?.hasRoute<MeetingDeckRoute>() == true -> "Meeting Deck"
+        destination?.hasRoute<FileTransferRoute>() == true -> "LAN File Manager"
         destination?.hasRoute<SettingsRoute>() == true -> stringResource(R.string.settings_title)
         else -> stringResource(R.string.app_name)
     }
@@ -244,6 +248,13 @@ fun UrtApp(
                                         navController.navigate(KdeConnectRoute)
                                     }
                                 )
+                                DropdownMenuItem(
+                                    text = { Text("Meeting Deck (Zoom/Meet/Teams)") },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        navController.navigate(MeetingDeckRoute)
+                                    }
+                                )
                                 HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text("Download scrcpy") },
@@ -315,7 +326,8 @@ fun UrtApp(
                                         is CameraRoute -> destination?.hasRoute<CameraRoute>() == true ||
                                             destination?.hasRoute<MicRoute>() == true ||
                                             destination?.hasRoute<ScreenMirrorRoute>() == true ||
-                                            destination?.hasRoute<KdeConnectRoute>() == true
+                                            destination?.hasRoute<KdeConnectRoute>() == true ||
+                                            destination?.hasRoute<MeetingDeckRoute>() == true
                                         is FileTransferRoute -> destination?.hasRoute<FileTransferRoute>() == true
                                         is SettingsRoute -> destination?.hasRoute<SettingsRoute>() == true
                                         else -> false
@@ -353,7 +365,8 @@ fun UrtApp(
                                     is CameraRoute -> destination?.hasRoute<CameraRoute>() == true ||
                                         destination?.hasRoute<MicRoute>() == true ||
                                         destination?.hasRoute<ScreenMirrorRoute>() == true ||
-                                        destination?.hasRoute<KdeConnectRoute>() == true
+                                        destination?.hasRoute<KdeConnectRoute>() == true ||
+                                            destination?.hasRoute<MeetingDeckRoute>() == true
                                     is FileTransferRoute -> destination?.hasRoute<FileTransferRoute>() == true
                                     is SettingsRoute -> destination?.hasRoute<SettingsRoute>() == true
                                     else -> false
@@ -395,6 +408,7 @@ fun UrtApp(
                                     onOpenScreenMirror = { navController.navigate(ScreenMirrorRoute) },
                                     onOpenKdeConnect = { navController.navigate(KdeConnectRoute) },
                                     onOpenFileTransfer = { navigateTop(FileTransferRoute) },
+                                    onOpenMeetingDeck = { navController.navigate(MeetingDeckRoute) },
                                     onStopStream = viewModel::stopStream
                                 )
                             }
@@ -402,6 +416,7 @@ fun UrtApp(
                             composable<PairingRoute> {
                                 PairingScreen(
                                     uiState = uiState,
+                                    suite = viewModel.suite,
                                     onRefreshDevices = viewModel::refreshDevices,
                                     onPairHost = viewModel::pairWindowsHost,
                                     onRemoveHost = viewModel::removePairedHost,
@@ -412,15 +427,7 @@ fun UrtApp(
                             composable<CameraRoute> {
                                 CameraScreen(
                                     uiState = uiState,
-                                    onStartCameraStream = { res, fps, codec ->
-                                        viewModel.startCapabilityStream(
-                                            capability = Capability.CAMERA,
-                                            resolutionOverride = res,
-                                            fpsOverride = fps,
-                                            codecOverride = codec
-                                        )
-                                    },
-                                    onStopCameraStreams = { viewModel.stopAllStreamsOf(Capability.CAMERA) },
+                                    suite = viewModel.suite,
                                     onRunStunProbe = viewModel::runStunProbe,
                                     onBack = { navController.popBackStack() }
                                 )
@@ -429,12 +436,8 @@ fun UrtApp(
                             composable<MicRoute> {
                                 MicScreen(
                                     uiState = uiState,
-                                    onStartMicStream = {
-                                        viewModel.startCapabilityStream(Capability.MICROPHONE)
-                                    },
-                                    onStopMicStreams = { viewModel.stopAllStreamsOf(Capability.MICROPHONE) },
+                                    suite = viewModel.suite,
                                     onMicGainChange = viewModel::setMicGain,
-                                    onOpusFecToggle = viewModel::setOpusFec,
                                     onBack = { navController.popBackStack() }
                                 )
                             }
@@ -442,6 +445,7 @@ fun UrtApp(
                             composable<ScreenMirrorRoute> {
                                 ScreenMirrorScreen(
                                     uiState = uiState,
+                                    suite = viewModel.suite,
                                     onUpdateScrcpySettings = viewModel::updateScrcpySettings,
                                     onStartScrcpy = { settings ->
                                         viewModel.startCapabilityStream(
@@ -454,6 +458,7 @@ fun UrtApp(
                                     },
                                     onStopScrcpy = { viewModel.stopAllStreamsOf(Capability.SCREEN) },
                                     onSendControl = viewModel::sendScrcpyControl,
+                                    onOpenFileTransfer = { navigateTop(FileTransferRoute) },
                                     onBack = { navController.popBackStack() }
                                 )
                             }
@@ -461,10 +466,20 @@ fun UrtApp(
                             composable<KdeConnectRoute> {
                                 KdeConnectScreen(
                                     uiState = uiState,
+                                    suite = viewModel.suite,
                                     onUpdatePlugins = viewModel::updateKdePlugins,
                                     onSendPing = viewModel::sendKdePing,
                                     onSyncClipboard = viewModel::syncKdeClipboard,
+                                    onOpenFileTransfer = { navigateTop(FileTransferRoute) },
                                     onGetKdeLaunchIntent = viewModel::getKdeConnectLaunchIntent,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable<MeetingDeckRoute> {
+                                MeetingDeckScreen(
+                                    uiState = uiState,
+                                    suite = viewModel.suite,
                                     onBack = { navController.popBackStack() }
                                 )
                             }
@@ -472,6 +487,7 @@ fun UrtApp(
                             composable<FileTransferRoute> {
                                 FileTransferScreen(
                                     uiState = uiState,
+                                    suite = viewModel.suite,
                                     onToggleFileServer = viewModel::toggleLanFileServer,
                                     onAddFiles = viewModel::addFilesToTransfer
                                 )

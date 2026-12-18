@@ -9,6 +9,7 @@ import com.example.core.LogEntry
 import com.example.core.UrtLogger
 import com.example.data.PhoneManager
 import com.example.data.PreferencesRepository
+import com.example.data.UrtSuiteCoordinator
 import com.example.kdeconnect.KdeDeviceSnapshot
 import com.example.model.AppThemeMode
 import com.example.model.Capability
@@ -65,8 +66,29 @@ data class MainUiState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val phoneManager = PhoneManager(application.applicationContext)
+    val phoneManager = PhoneManager(application.applicationContext)
     private val prefsRepo = PreferencesRepository(application.applicationContext)
+
+    val suite = UrtSuiteCoordinator(
+        context = application.applicationContext,
+        kdeConnectClient = phoneManager.kdeConnectClient,
+        isValidToken = { token ->
+            !token.isNullOrBlank() && phoneManager.credentialStore.pairedHosts.value.any { it.deviceToken == token }
+        },
+        onHostPairedFromRemote = { name, ip, token ->
+            viewModelScope.launch {
+                val host = phoneManager.pairHost(name, ip, 8443, "", "")
+                phoneManager.credentialStore.savePairedHost(host.copy(deviceToken = token))
+            }
+        },
+        onUnpairAll = {
+            phoneManager.credentialStore.clearAllPinsAndHosts()
+            phoneManager.disconnectHost()
+        },
+        onStatusBanner = { msg ->
+            statusMessage.value = msg
+        }
+    )
 
     private val selectedDeviceId = MutableStateFlow<String?>(null)
     private val isRefreshing = MutableStateFlow(false)
@@ -354,6 +376,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateKdePlugins(config: KdeConnectPluginConfig) {
+        suite.syncPluginsFromPrefs(config)
         viewModelScope.launch {
             prefsRepo.setKdePluginConfig(config)
         }
@@ -418,6 +441,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMicGain(gain: Float) {
         phoneManager.currentMicGain = gain
+        suite.setWoMicGain(gain)
         viewModelScope.launch { prefsRepo.setMicGain(gain) }
     }
 
@@ -439,6 +463,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        suite.shutdownAll()
         phoneManager.cleanup()
     }
 

@@ -20,6 +20,7 @@ class UrtStreamingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            onCleanStop?.invoke()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -58,10 +59,16 @@ class UrtStreamingService : Service() {
         return START_STICKY
     }
 
+    override fun onDestroy() {
+        onCleanStop?.invoke()
+        super.onDestroy()
+    }
+
     companion object {
         const val NOTIFICATION_ID = 4401
         const val ACTION_STOP = "com.example.action.STOP_STREAMING"
         const val EXTRA_SUMMARY = "summary"
+        @Volatile var onCleanStop: (() -> Unit)? = null
 
         fun start(context: Context, summary: String) {
             val intent = Intent(context, UrtStreamingService::class.java).apply {

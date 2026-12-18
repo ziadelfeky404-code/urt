@@ -1,410 +1,216 @@
 ﻿<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>URT — Universal Remote Toolkit</title>
-  <link rel="stylesheet" href="./styles.css" />
-  <script type="module" src="./main.js" defer></script>
-</head>
-<body>
-<div class="app">
-  <aside class="sidebar">
-    <div class="brand">
-      <div class="logo">URT</div>
-      <div>
-        <div class="brand-title">Universal Remote</div>
-        <div class="brand-sub">Toolkit · one app</div>
-      </div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>URT Phone Tools</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.js" defer></script>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="logo">URT</div>
+          <div>
+            <div class="brand-title">Phone Tools</div>
+            <div class="brand-sub">Windows control center</div>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+          <button class="nav-btn" data-tab="screen">Screen</button>
+          <button class="nav-btn" data-tab="camera">Camera</button>
+          <button class="nav-btn" data-tab="mic">Microphone</button>
+          <button class="nav-btn" data-tab="kde">KDE Connect</button>
+          <button class="nav-btn" data-tab="files">Files</button>
+          <button class="nav-btn" data-tab="settings">Settings</button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="muted small">Open-source stack</div>
+          <div class="muted small">scrcpy • ADB • KDE Connect</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <h1 id="pageTitle">Dashboard</h1>
+            <p id="pageSubtitle" class="muted">Control phone features from one place.</p>
+          </div>
+          <div class="topbar-actions">
+            <button id="refreshBtn" class="btn">Refresh</button>
+            <button id="stopAllBtn" class="btn btn-danger">Stop all</button>
+          </div>
+        </header>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Device</h2>
+            <div class="row">
+              <select id="deviceSelect" class="input"></select>
+              <button id="refreshDevicesBtn" class="btn">Refresh devices</button>
+            </div>
+          </div>
+          <div class="device-meta" id="deviceMeta">No device selected.</div>
+          <details class="details">
+            <summary>WiFi ADB (optional)</summary>
+            <div class="grid grid-4">
+              <label>Phone IP<input id="adbIp" class="input" placeholder="192.168.1.10" /></label>
+              <label>Port<input id="adbPort" class="input" value="5555" /></label>
+              <label>Pair port<input id="pairPort" class="input" value="37123" /></label>
+              <label>Pair code<input id="pairCode" class="input" placeholder="123456" /></label>
+            </div>
+            <div class="row wrap mt8">
+              <button id="adbConnectBtn" class="btn">Connect</button>
+              <button id="adbPairBtn" class="btn">Pair</button>
+              <button id="adbTcpipBtn" class="btn">Enable tcpip (USB first)</button>
+              <button id="adbDisconnectBtn" class="btn">Disconnect</button>
+              <label class="inline">tcpip port <input id="tcpipPort" class="input small-input" value="5555" /></label>
+            </div>
+          </details>
+        </section>
+
+        <section id="tab-dashboard" class="tab active">
+          <div class="cards">
+            <button class="feature-card" data-goto="screen">
+              <div class="feature-icon">🖥</div>
+              <div class="feature-title">Screen Control</div>
+              <div class="muted">Mirror and control phone with scrcpy.</div>
+            </button>
+            <button class="feature-card" data-goto="camera">
+              <div class="feature-icon">📷</div>
+              <div class="feature-title">Camera</div>
+              <div class="muted">Open/connect phone camera stream.</div>
+            </button>
+            <button class="feature-card" data-goto="mic">
+              <div class="feature-icon">🎤</div>
+              <div class="feature-title">Microphone</div>
+              <div class="muted">WO Mic style setup/connect helper.</div>
+            </button>
+            <button class="feature-card" data-goto="kde">
+              <div class="feature-icon">🔗</div>
+              <div class="feature-title">KDE Connect</div>
+              <div class="muted">Ping, share files, pairing helper.</div>
+            </button>
+            <button class="feature-card" data-goto="files">
+              <div class="feature-icon">📁</div>
+              <div class="feature-title">Files</div>
+              <div class="muted">Send/pull files with ADB.</div>
+            </button>
+          </div>
+          <div class="card mt16">
+            <div class="card-header"><h2>Quick status</h2></div>
+            <div id="quickStatus" class="status-grid"></div>
+          </div>
+        </section>
+
+        <section id="tab-screen" class="tab">
+          <div class="card">
+            <div class="card-header">
+              <h2>Screen Control (scrcpy)</h2>
+              <button id="startScreenBtn" class="btn btn-primary">Start screen</button>
+            </div>
+            <p class="muted">Mirror and control the selected Android device. Works over USB or WiFi ADB.</p>
+            <div class="grid grid-4 mt12">
+              <label>Max size<input id="scrMaxSize" class="input" value="1280" /></label>
+              <label>FPS<input id="scrFps" class="input" type="number" value="30" /></label>
+              <label>Bitrate (kbps)<input id="scrBitrate" class="input" type="number" value="8000" /></label>
+              <label>Record file (optional)<input id="scrRecord" class="input" placeholder="D:\videos\phone.mp4" /></label>
+            </div>
+            <div class="checks mt12">
+              <label><input type="checkbox" id="scrAudio" /> Audio</label>
+              <label><input type="checkbox" id="scrNoControl" /> View only</label>
+              <label><input type="checkbox" id="scrStayAwake" checked /> Stay awake</label>
+              <label><input type="checkbox" id="scrTurnScreenOff" /> Turn screen off</label>
+              <label><input type="checkbox" id="scrAlwaysOnTop" /> Always on top</label>
+              <label><input type="checkbox" id="scrFullscreen" /> Fullscreen</label>
+              <label><input type="checkbox" id="scrShowTouches" checked /> Show touches</label>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-camera" class="tab">
+          <div class="card">
+            <div class="card-header">
+              <h2>Camera (DroidCam / IP Webcam style)</h2>
+              <button id="startCameraBtn" class="btn btn-primary">Open camera stream</button>
+            </div>
+            <p class="muted">Start your camera app on the phone, then enter the IP/port shown by that app.</p>
+            <div class="grid grid-3 mt12">
+              <label>Phone IP<input id="camIp" class="input" placeholder="192.168.1.10" /></label>
+              <label>Port<input id="camPort" class="input" value="4747" /></label>
+              <div class="hint-box">Expected URL: <code>http://IP:PORT/video</code></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-mic" class="tab">
+          <div class="card">
+            <div class="card-header">
+              <h2>Microphone (WO Mic style)</h2>
+              <button id="startMicBtn" class="btn btn-primary">Start mic setup</button>
+            </div>
+            <p class="muted">For a real Windows microphone device, WO Mic driver/client is needed. This app helps you connect/start it.</p>
+            <div class="grid grid-3 mt12">
+              <label>Phone IP (optional)<input id="micIp" class="input" placeholder="192.168.1.10" /></label>
+              <label>Port<input id="micPort" class="input" value="8123" /></label>
+              <div class="hint-box">If empty, the app tries to open WO Mic client.</div>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-kde" class="tab">
+          <div class="card">
+            <div class="card-header">
+              <h2>KDE Connect</h2>
+              <button id="startKdeBtn" class="btn btn-primary">Start / Check</button>
+            </div>
+            <p class="muted">Basic integration: ping and share files. Full features depend on KDE Connect apps on both devices.</p>
+            <div class="row wrap mt12">
+              <button id="kdePingBtn" class="btn">Ping device</button>
+              <button id="kdeShareBtn" class="btn">Share local file</button>
+            </div>
+            <p class="muted small mt8">Uses the selected device name/ID. For sharing, set "Local path" in Files tab.</p>
+          </div>
+        </section>
+
+        <section id="tab-files" class="tab">
+          <div class="card">
+            <div class="card-header"><h2>Files (ADB)</h2></div>
+            <div class="grid grid-2 mt12">
+              <label>Local path<input id="localPath" class="input" placeholder="C:\Users\...\file.jpg" /></label>
+              <label>Remote path (phone)<input id="remotePath" class="input" value="/sdcard/Download/" /></label>
+            </div>
+            <div class="row wrap mt12">
+              <button id="pushBtn" class="btn btn-primary">Send to phone</button>
+              <button id="pullBtn" class="btn">Pull from phone</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-settings" class="tab">
+          <div class="card">
+            <div class="card-header"><h2>Settings / Status</h2></div>
+            <div id="toolsStatus" class="status-grid"></div>
+            <div class="hr"></div>
+            <p class="muted">This is a native Windows desktop app (Tauri + Rust backend + HTML UI). No Python runtime needed.</p>
+            <p class="muted small">ADB and scrcpy are bundled inside the EXE and extracted to <code>%LOCALAPPDATA%\URT-PhoneTools\tools</code> on first run. Nothing extra to download. KDE Connect items are optional companion tools.</p>
+          </div>
+        </section>
+
+        <section class="card mt16">
+          <div class="card-header"><h2>Active sessions</h2></div>
+          <div id="streamsList" class="streams"></div>
+        </section>
+
+        <section class="card mt16">
+          <div class="card-header"><h2>Log</h2></div>
+          <div id="logBox" class="log"></div>
+        </section>
+      </main>
     </div>
-    <nav class="nav">
-      <button class="nav-btn active" data-tab="dashboard">🏠 Dashboard</button>
-      <button class="nav-btn" data-tab="devices">📱 Devices & Pairing</button>
-      <button class="nav-btn" data-tab="screen">🖥 Screen Control</button>
-      <button class="nav-btn" data-tab="kde">🔗 KDE Connect</button>
-      <button class="nav-btn" data-tab="camera">📷 Camera</button>
-      <button class="nav-btn" data-tab="mic">🎤 Microphone</button>
-      <button class="nav-btn" data-tab="meetings">🎧 Meetings</button>
-      <button class="nav-btn" data-tab="files">📁 Files</button>
-      <button class="nav-btn" data-tab="settings">⚙ Settings</button>
-    </nav>
-    <div class="sidebar-foot">
-      <div class="muted small">Open-source stack</div>
-      <div class="muted small">ADB · scrcpy · KDE protocol</div>
-    </div>
-  </aside>
-
-  <main class="main">
-    <header class="topbar">
-      <div>
-        <h1 id="pageTitle">Dashboard</h1>
-        <p id="pageSubtitle" class="muted">Every remote feature in one organized place.</p>
-      </div>
-      <div class="topbar-actions">
-        <button id="refreshBtn" class="btn">Refresh</button>
-        <button id="stopAllBtn" class="btn btn-danger">Stop all</button>
-      </div>
-    </header>
-
-    <!-- Global device bar (visible on every tab) -->
-    <section class="card">
-      <div class="card-header">
-        <h2>Active device & connection</h2>
-        <div class="row wrap">
-          <select id="deviceSelect" class="input device-select"></select>
-          <button id="refreshDevicesBtn" class="btn">Rescan</button>
-        </div>
-      </div>
-      <div class="device-meta" id="deviceMeta">No device selected.</div>
-      <div class="grid grid-4 mt12">
-        <label>Control IP (phone)<input id="controlIp" class="input" placeholder="192.168.1.10" /></label>
-        <label>Control port<input id="controlPort" class="input" value="8765" /></label>
-        <div class="row wrap end-align">
-          <button id="setTargetBtn" class="btn">Set target</button>
-          <button id="probeBtn" class="btn">Test connection</button>
-        </div>
-        <label>Network subnet (scan)<input id="scanSubnet" class="input" placeholder="192.168.1" /></label>
-      </div>
-      <div class="row wrap mt8">
-        <button id="scanBtn" class="btn">Scan LAN for phones</button>
-        <span id="scanResult" class="muted small"></span>
-      </div>
-      <details class="details">
-        <summary>WiFi ADB pairing (advanced)</summary>
-        <div class="grid grid-4">
-          <label>Phone IP<input id="adbIp" class="input" placeholder="192.168.1.10" /></label>
-          <label>ADB port<input id="adbPort" class="input" value="5555" /></label>
-          <label>Pair port<input id="pairPort" class="input" value="37123" /></label>
-          <label>Pair code<input id="pairCode" class="input" placeholder="123456" /></label>
-        </div>
-        <div class="row wrap mt8">
-          <button id="adbConnectBtn" class="btn">Connect</button>
-          <button id="adbPairBtn" class="btn">Pair</button>
-          <button id="adbTcpipBtn" class="btn">Enable tcpip</button>
-          <button id="adbDisconnectBtn" class="btn">Disconnect</button>
-          <label class="inline">tcpip port <input id="tcpipPort" class="input small-input" value="5555" /></label>
-        </div>
-      </details>
-    </section>
-
-    <!-- ============ Dashboard ============ -->
-    <section id="tab-dashboard" class="tab active">
-      <div class="cards">
-        <button class="feature-card" data-goto="devices"><div class="feature-icon">📱</div><div class="feature-title">Devices & Pairing</div><div class="muted">Scan, pair, trust, battery & status.</div></button>
-        <button class="feature-card" data-goto="screen"><div class="feature-icon">🖥</div><div class="feature-title">Screen Control</div><div class="muted">Mirror, keys, quality, privacy.</div></button>
-        <button class="feature-card" data-goto="kde"><div class="feature-icon">🔗</div><div class="feature-title">KDE Connect</div><div class="muted">Clipboard, ring, notifications, media, input.</div></button>
-        <button class="feature-card" data-goto="camera"><div class="feature-icon">📷</div><div class="feature-title">Camera</div><div class="muted">Live stream, torch, zoom, virtual camera.</div></button>
-        <button class="feature-card" data-goto="mic"><div class="feature-icon">🎤</div><div class="feature-title">Microphone</div><div class="muted">PCM stream, level meter, virtual mic.</div></button>
-        <button class="feature-card" data-goto="meetings"><div class="feature-icon">🎧</div><div class="feature-title">Meetings</div><div class="muted">Pre-call check & in-call shortcuts.</div></button>
-        <button class="feature-card" data-goto="files"><div class="feature-icon">📁</div><div class="feature-title">Files</div><div class="muted">Dual-pane push/pull & sharing.</div></button>
-      </div>
-      <div class="card mt16"><div class="card-header"><h2>Quick status</h2></div><div id="quickStatus" class="status-grid"></div></div>
-    </section>
-
-    <!-- ============ Devices & Pairing ============ -->
-    <section id="tab-devices" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>Device card</h2><button id="getInfoBtn" class="btn btn-primary">Get info</button></div>
-        <div id="deviceInfo" class="info-panel muted">Select a device and press Get info (model, battery, charging, IP).</div>
-        <div class="grid grid-3 mt12">
-          <label>Device name / ID<input id="deviceNameInput" class="input" placeholder="Pixel 9" /></label>
-          <label>Pair PIN / 6-digit code<input id="pairPinInput" class="input" placeholder="123456" /></label>
-          <div class="row wrap end-align"><button id="pairBtn" class="btn">Request pairing</button><button id="unpairBtn" class="btn">Unpair</button></div>
-        </div>
-        <div class="row wrap mt12">
-          <button id="acceptPairBtn" class="btn">Accept incoming</button>
-          <button id="rejectPairBtn" class="btn">Reject incoming</button>
-        </div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Plugins / permission settings</h2></div>
-        <div class="checks" id="pluginToggles">
-          <label><input type="checkbox" data-plugin="clipboard" checked /> Clipboard</label>
-          <label><input type="checkbox" data-plugin="notifications" checked /> Notifications</label>
-          <label><input type="checkbox" data-plugin="battery" checked /> Battery</label>
-          <label><input type="checkbox" data-plugin="share" checked /> Share</label>
-          <label><input type="checkbox" data-plugin="media" checked /> Media</label>
-          <label><input type="checkbox" data-plugin="remoteInput" checked /> Remote Input</label>
-          <label><input type="checkbox" data-plugin="commands" checked /> Commands</label>
-        </div>
-        <div class="row wrap mt12">
-          <button id="permNotifyBtn" class="btn">Grant notification access</button>
-          <button id="permAccessBtn" class="btn">Grant accessibility</button>
-          <button id="permMicBtn" class="btn">Grant microphone</button>
-          <button id="permCameraBtn" class="btn">Grant camera</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ Screen Control (AnyDesk-like) ============ -->
-    <section id="tab-screen" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>Mirror session (scrcpy)</h2><button id="startScreenBtn" class="btn btn-primary">Start screen</button></div>
-        <p class="muted">USB or WiFi ADB. Real screen mirror + control via bundled scrcpy.</p>
-        <div class="grid grid-4 mt12">
-          <label>Max size<input id="scrMaxSize" class="input" value="1280" /></label>
-          <label>FPS<input id="scrFps" class="input" type="number" value="30" /></label>
-          <label>Bitrate (kbps)<input id="scrBitrate" class="input" type="number" value="8000" /></label>
-          <label>Record path<input id="scrRecord" class="input" placeholder="D:\videos\phone.mp4" /></label>
-        </div>
-        <div class="checks mt12">
-          <label><input type="checkbox" id="scrAudio" /> Audio</label>
-          <label><input type="checkbox" id="scrNoControl" /> View only</label>
-          <label><input type="checkbox" id="scrStayAwake" checked /> Stay awake</label>
-          <label><input type="checkbox" id="scrTurnScreenOff" /> Privacy (screen off)</label>
-          <label><input type="checkbox" id="scrAlwaysOnTop" /> Always on top</label>
-          <label><input type="checkbox" id="scrFullscreen" /> Fullscreen</label>
-          <label><input type="checkbox" id="scrShowTouches" checked /> Show touches</label>
-        </div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Quality profile</h2><span id="qualityLabel" class="badge-ok">Balanced</span></div>
-        <div class="row wrap">
-          <button class="btn quality-btn" data-quality="low">⚡ Low latency</button>
-          <button class="btn quality-btn" data-quality="balanced">⚖ Balanced</button>
-          <button class="btn quality-btn" data-quality="high">💎 Best quality</button>
-          <button class="btn quality-btn" data-quality="auto">🤖 Auto</button>
-        </div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Display</h2></div>
-        <div class="row wrap">
-          <button class="btn display-btn" data-display="fit">Fit</button>
-          <button class="btn display-btn" data-display="1:1">1:1</button>
-          <button class="btn display-btn" data-display="fullscreen">Fullscreen</button>
-        </div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Actions & system keys</h2><button id="screenshotBtn" class="btn btn-primary">Take screenshot</button></div>
-        <div class="row wrap mt12">
-          <button class="btn key-btn" data-key="BACK">BACK</button>
-          <button class="btn key-btn" data-key="HOME">HOME</button>
-          <button class="btn key-btn" data-key="APP_SWITCH">RECENTS</button>
-          <button class="btn key-btn" data-key="POWER">POWER</button>
-          <button class="btn key-btn" data-key="287">POWER_DIALOG</button>
-          <button class="btn key-btn" data-key="LOADING">LOCK_SCREEN</button>
-          <button class="btn key-btn" data-key="83">NOTIFICATIONS</button>
-        </div>
-        <label class="mt12">Screenshot save path<input id="screenshotPath" class="input" value="D:\URT\screenshot.png" /></label>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Session controls</h2></div>
-        <div class="row wrap">
-          <button id="sessionReconnectBtn" class="btn">Auto-reconnect ON</button>
-          <button id="sessionScopeBtn" class="btn">Scopes: all</button>
-          <button id="disconnectBtn" class="btn btn-danger">Disconnect</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ KDE Connect ============ -->
-    <section id="tab-kde" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>KDE Connect — devices</h2><button id="kdeScanBtn" class="btn">Refresh / Scan</button></div>
-        <div id="kdeDevices" class="info-panel muted">Scan the LAN for KDE Connect devices.</div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Clipboard sync</h2></div>
-        <label class="inline"><input type="checkbox" id="clipAuto" /> Automatic two-way sync</label>
-        <div class="row wrap mt12">
-          <button id="clipGetBtn" class="btn">Get phone clipboard</button>
-          <button id="clipSetBtn" class="btn">Send PC clipboard</button>
-          <button id="clipPauseBtn" class="btn">Pause</button>
-        </div>
-        <input id="clipText" class="input mt8" placeholder="Text to send / received text" />
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Share & ring</h2></div>
-        <div class="row wrap">
-          <button id="shareTextBtn" class="btn">Share URL / Text</button>
-          <button id="ringBtn" class="btn">🔔 Ring my phone</button>
-          <button id="stopRingBtn" class="btn">Stop ringing</button>
-        </div>
-        <input id="shareTextInput" class="input mt8" placeholder="https://… or a message" />
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Notifications</h2><button id="notifRefreshBtn" class="btn">Refresh</button></div>
-        <div id="notifList" class="info-panel muted">No notifications loaded.</div>
-        <div class="row wrap mt8"><button id="notifSettingsBtn" class="btn">Notification settings / blocklist</button></div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Media control</h2><span id="mediaTitle" class="muted small">No active player</span></div>
-        <div class="row wrap">
-          <button class="btn media-btn" data-media="prev">⏮ Previous</button>
-          <button class="btn media-btn" data-media="playpause">⏯ Play/Pause</button>
-          <button class="btn media-btn" data-media="next">⏭ Next</button>
-          <button class="btn media-btn" data-media="mute">🔇 Mute</button>
-        </div>
-        <div class="grid grid-2 mt12">
-          <label>Seek (seconds)<input id="mediaSeek" class="input" type="number" value="0" /></label>
-          <label>Volume (0–100)<input id="mediaVolume" class="input" type="number" value="50" /></label>
-        </div>
-        <div class="row wrap mt8"><button id="mediaSeekBtn" class="btn">Seek</button><button id="mediaVolumeBtn" class="btn">Set volume</button><select id="mediaPlayer" class="input player-select"></select></div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Remote input (trackpad)</h2></div>
-        <div id="touchpad" class="touchpad">Drag to move · click = LMB · two fingers = RMB / scroll</div>
-        <div class="row wrap mt12">
-          <button class="btn mouse-btn" data-mouse="left">LMB</button>
-          <button class="btn mouse-btn" data-mouse="middle">MMB</button>
-          <button class="btn mouse-btn" data-mouse="right">RMB</button>
-          <button id="keyboardBtn" class="btn">⌨ Keyboard</button>
-        </div>
-        <div class="row wrap mt8">
-          <input id="inputText" class="input" placeholder="Type text to send to phone" />
-          <button id="sendTextBtn" class="btn">Send text</button>
-          <button class="btn kde-key" data-key="ENTER">ENTER</button>
-          <button class="btn kde-key" data-key="BACKSPACE">BACKSPACE</button>
-          <button class="btn kde-key" data-key="ESC">ESC</button>
-          <button class="btn kde-key" data-key="BACK">BACK</button>
-          <button class="btn kde-key" data-key="HOME">HOME</button>
-        </div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Run commands (whitelist)</h2><button id="addCommandBtn" class="btn">+ Add command</button></div>
-        <div id="commandList" class="row wrap mt12"></div>
-      </div>
-    </section>
-
-    <!-- ============ Camera ============ -->
-    <section id="tab-camera" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>Camera stream (CamDroid style)</h2><button id="startCameraBtn" class="btn btn-primary">Start / Stop stream</button></div>
-        <div class="grid grid-3 mt12">
-          <label>Phone IP<input id="camIp" class="input" placeholder="192.168.1.10" /></label>
-          <label>Port<input id="camPort" class="input" value="4747" /></label>
-          <div class="hint-box">/video · /snapshot · /status</div>
-        </div>
-        <div class="preview-wrap mt12">
-          <img id="camPreview" class="preview" alt="Camera preview appears here when streaming" />
-          <img id="camSnapshot" class="preview snapshot" alt="Snapshot" />
-        </div>
-        <div class="row wrap mt8">
-          <button id="camSnapshotBtn" class="btn">📸 Snapshot</button>
-          <button id="camSwitchBtn" class="btn">🔄 Switch camera</button>
-          <button id="camTorchBtn" class="btn">⚡ Torch</button>
-          <button id="camMirrorBtn" class="btn">Mirror</button>
-          <button id="camRotateBtn" class="btn">Rotate</button>
-          <button id="camAutofocusBtn" class="btn">Autofocus</button>
-        </div>
-        <div class="row wrap mt8">
-          <button id="copyVideoUrlBtn" class="btn">Copy /video URL</button>
-          <button id="virtualCamBtn" class="btn">Virtual camera: detect</button>
-        </div>
-        <div class="grid grid-4 mt12">
-          <label>Resolution<select id="camResolution" class="input"><option>640p</option><option selected>720p</option><option>1080p</option></select></label>
-          <label>FPS<select id="camFps" class="input"><option>15</option><option>24</option><option selected>30</option></select></label>
-          <label>JPEG quality<input id="camQuality" class="input" type="number" value="85" /></label>
-          <label>Orientation<select id="camOrientation" class="input"><option>Auto</option><option>Portrait</option><option>Landscape</option></select></label>
-        </div>
-        <div class="grid grid-3 mt12">
-          <label>Zoom<input id="camZoom" class="input" type="range" min="1" max="10" value="1" /></label>
-          <label>Exposure<input id="camExposure" class="input" type="range" min="-10" max="10" value="0" /></label>
-          <label>Battery / thermal guard<select id="camGuard" class="input"><option>Auto throttle</option><option>Notify only</option><option>Off</option></select></label>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ Microphone ============ -->
-    <section id="tab-mic" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>Microphone stream (WO Mic style)</h2><button id="startMicBtn" class="btn btn-primary">Start / Stop stream</button></div>
-        <div class="grid grid-3 mt12">
-          <label>Phone IP<input id="micIp" class="input" placeholder="192.168.1.10" /></label>
-          <label>PCM port<input id="micPort" class="input" value="8123" /></label>
-          <label>Status port<input id="micStatusPort" class="input" value="8124" /></label>
-        </div>
-        <div class="level-wrap mt12"><div id="micLevel" class="level-bar"></div><span id="micDb" class="muted">— dBFS</span></div>
-        <div class="row wrap mt8">
-          <button id="micMuteBtn" class="btn">Mute</button>
-          <button id="micPttBtn" class="btn">Push to talk</button>
-          <button id="micMonitorBtn" class="btn">Monitor speakers</button>
-          <button id="virtualMicBtn" class="btn">Virtual mic: detect</button>
-          <button id="micTestBtn" class="btn">Audio test</button>
-        </div>
-        <div class="grid grid-4 mt12">
-          <label>Transport<select id="micTransport" class="input"><option selected>WiFi</option><option>USB (adb forward)</option><option>Bluetooth</option></select></label>
-          <label>Audio source<select id="micSource" class="input"><option selected>VOICE_COMMUNICATION</option><option>MIC</option></select></label>
-          <label>Sample rate<select id="micRate" class="input"><option selected>16000</option><option>48000</option></select></label>
-          <label>Buffer / jitter<select id="micJitter" class="input"><option>Low latency</option><option selected>Balanced</option><option>High stability</option></select></label>
-        </div>
-        <div class="grid grid-3 mt12">
-          <label>Gain<input id="micGain" class="input" type="range" min="0" max="300" value="100" /></label>
-          <label>Connection info<input id="micInfo" class="input" value="Idle" readonly /></label>
-          <button id="micStatusBtn" class="btn end-align">GET /status</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ Meetings ============ -->
-    <section id="tab-meetings" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>Pre-call check</h2><button id="precallBtn" class="btn btn-primary">Run check</button></div>
-        <div id="precallResult" class="info-panel muted">Check virtual camera, virtual mic, dBFS, battery and latency before joining.</div>
-      </div>
-      <div class="card mt16">
-        <div class="card-header"><h2>Meeting deck (Zoom / Meet / Teams)</h2></div>
-        <p class="muted">Sends real keyboard shortcuts to the active Windows meeting window.</p>
-        <div class="row wrap mt12">
-          <button id="activeWindowBtn" class="btn">🔎 Check active window</button>
-          <span id="activeWindow" class="muted small"></span>
-        </div>
-        <div class="row wrap mt12">
-          <button id="meetMuteBtn" class="btn">🎤 Mute / Unmute</button>
-          <button id="meetVideoBtn" class="btn">📹 Start / Stop video</button>
-          <button id="meetShareBtn" class="btn">🖥 Share screen</button>
-          <button id="meetHandBtn" class="btn">✋ Raise / lower hand</button>
-          <button id="meetChatBtn" class="btn">💬 Chat</button>
-          <button id="meetParticipantsBtn" class="btn">👥 Participants</button>
-          <button id="meetLeaveBtn" class="btn btn-danger">🚪 Leave / End call</button>
-        </div>
-        <div class="checks mt12">
-          <label><input type="checkbox" id="antiEcho" checked /> Anti-echo / audio isolation</label>
-          <label><input type="checkbox" id="stillImage" /> Show still image when video off</label>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ Files ============ -->
-    <section id="tab-files" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>Dual-pane file manager</h2><button id="refreshFilesBtn" class="btn">Refresh</button></div>
-        <div class="dual-pane">
-          <div class="pane"><h3>PC</h3><input id="localPath" class="input" placeholder="C:\Users\...\file.jpg" /><div id="pcFiles" class="file-list muted">Browse by typing a path.</div></div>
-          <div class="pane"><h3>Phone</h3><input id="remotePath" class="input" value="/sdcard/Download/" /><div id="phoneFiles" class="file-list muted">Use ADB listing.</div></div>
-        </div>
-        <div class="row wrap mt12">
-          <button id="pushBtn" class="btn btn-primary">⬆ Upload</button>
-          <button id="pullBtn" class="btn">⬇ Download</button>
-          <button id="newFolderBtn" class="btn">+ New folder</button>
-          <button id="renameBtn" class="btn">Rename</button>
-          <button id="deleteBtn" class="btn btn-danger">Delete</button>
-          <button id="listPhoneBtn" class="btn">List phone files</button>
-        </div>
-        <div class="mt12"><div class="progress-track"><div id="fileProgress" class="progress-fill"></div></div><span id="fileProgressText" class="muted small">Idle</span></div>
-      </div>
-    </section>
-
-    <!-- ============ Settings ============ -->
-    <section id="tab-settings" class="tab">
-      <div class="card">
-        <div class="card-header"><h2>Tool status</h2></div>
-        <div id="toolsStatus" class="status-grid"></div>
-        <div class="hr"></div>
-        <p class="muted">Native Windows app (Tauri + Rust). ADB & scrcpy are bundled inside the EXE — no Python, no extra downloads.</p>
-        <p class="muted small">Control channel: TCP <code>8765</code> (NDJSON) · Camera <code>4747</code> · Mic <code>8123</code>/<code>8124</code> · KDE Connect <code>1716</code>.</p>
-      </div>
-    </section>
-
-    <section class="card mt16">
-      <div class="card-header"><h2>Active sessions</h2></div>
-      <div id="streamsList" class="streams"></div>
-    </section>
-    <section class="card mt16">
-      <div class="card-header"><h2>Log</h2></div>
-      <div id="logBox" class="log"></div>
-    </section>
-  </main>
-</div>
-</body>
+  </body>
 </html>

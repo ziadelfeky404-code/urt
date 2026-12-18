@@ -192,6 +192,55 @@ fun SettingsScreen(
             }
         }
 
+        // One-Tap Permissions Card
+        item {
+            val notifEnabled = com.example.service.UrtNotificationListenerService.isEnabled()
+            val a11yEnabled = com.example.service.UrtAccessibilityService.isEnabled()
+            val camGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.CAMERA
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("System Permissions (One-Tap)", style = MaterialTheme.typography.titleMedium)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } },
+                            modifier = Modifier.weight(1f).testTag("perm_notif_access_btn")
+                        ) { Text(if (notifEnabled) "Notif ✓" else "Notif Access") }
+                        OutlinedButton(
+                            onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
+                            modifier = Modifier.weight(1f).testTag("perm_a11y_btn")
+                        ) { Text(if (a11yEnabled) "A11y ✓" else "Accessibility") }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                                }
+                            },
+                            modifier = Modifier.weight(1f).testTag("perm_cam_btn")
+                        ) { Text(if (camGranted) "Camera ✓" else "Camera") }
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                                }
+                            },
+                            modifier = Modifier.weight(1f).testTag("perm_mic_btn")
+                        ) { Text(if (micGranted) "Mic ✓" else "Microphone") }
+                    }
+                }
+            }
+        }
+
         // Installed Tools & Diagnostics
         item {
             Card(
