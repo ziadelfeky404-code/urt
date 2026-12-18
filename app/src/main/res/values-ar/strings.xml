@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">URT Phone Tools</string>
+    <string name="app_subtitle">مجموعة أدوات التحكم عن بُعد</string>
+    <string name="app_version">الإصدار 1.0.0</string>
+
+    <string name="nav_dashboard">الرئيسية</string>
+    <string name="nav_pairing">الاقتران</string>
+    <string name="nav_streams">البث</string>
+    <string name="nav_files">الملفات</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <string name="select_device_title">اختيار الجهاز</string>
+    <string name="choose_device_placeholder">اختر جهازاً</string>
+    <string name="refresh_devices">تحديث الأجهزة</string>
+    <string name="add_tcp_device">إضافة جهاز TCP</string>
+    <string name="no_devices_title">لم يتم العثور على أجهزة. تأكد من:</string>
+    <string name="no_devices_tip_usb">• توصيل الهاتف عبر USB مع تفعيل تصحيح أخطاء ADB</string>
+    <string name="no_devices_tip_wifi">• أو وجود الحاسوب على نفس شبكة WiFi مع تشغيل URT / KDE Connect</string>
+    <string name="no_devices_tip_network">• تفعيل اكتشاف الشبكة mDNS أو المسح عبر رمز QR</string>
+
+    <string name="phone_features_title">إجراءات سريعة</string>
+    <string name="active_streams_title">البث النشط</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="about_title">حول URT Phone Tools</string>
+    <string name="about_description">تطبيق مرافق لنظام أندرويد يتكامل مع URT Phone Tools لبث الكاميرا والميكروفون، والتحكم في انعكاس الشاشة scrcpy، وبروتوكول KDE Connect، ونقل الملفات عبر الشبكة المحلية.</string>
+    <string name="theme_label">المظهر</string>
+    <string name="installed_tools_label">الأدوات والفحوصات المثبتة</string>
+    <string name="default_stream_settings_label">إعدادات البث الافتراضية</string>
+    <string name="stop_stream">إيقاف</string>
+    <string name="start_stream">بدء</string>
+</resources>

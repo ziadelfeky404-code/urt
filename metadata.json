@@ -1,0 +1,8 @@
+{
+  "name": "URT Phone Tools",
+  "description": "Universal Remote Toolkit for Android device discovery, camera, microphone, screen mirroring, and KDE Connect stream management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
