@@ -1,12 +1,12 @@
 // Phone module - Device management, capabilities, streams
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::process::Command;
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -50,6 +50,7 @@ pub struct PhoneDevice {
     pub transport: TransportType,
     pub capabilities: Vec<Capability>,
     pub last_seen: u64,
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,6 +60,40 @@ pub struct StreamConfig {
     pub resolution: Option<String>,
     pub fps: Option<u32>,
     pub bitrate: Option<u32>,
+    // scrcpy extras
+    pub audio: bool,
+    pub no_control: bool,
+    pub stay_awake: bool,
+    pub turn_screen_off: bool,
+    pub always_on_top: bool,
+    pub fullscreen: bool,
+    pub show_touches: bool,
+    pub record_path: Option<String>,
+    // DroidCam/WO Mic style
+    pub remote_ip: Option<String>,
+    pub remote_port: Option<u16>,
+}
+
+impl Default for StreamConfig {
+    fn default() -> Self {
+        Self {
+            device_id: String::new(),
+            capability: Capability::Screen,
+            resolution: Some("1280x720".to_string()),
+            fps: Some(30),
+            bitrate: Some(8000),
+            audio: false,
+            no_control: false,
+            stay_awake: true,
+            turn_screen_off: false,
+            always_on_top: false,
+            fullscreen: false,
+            show_touches: true,
+            record_path: None,
+            remote_ip: None,
+            remote_port: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,6 +104,7 @@ pub struct StreamStatus {
     pub status: StreamState,
     pub url: Option<String>,
     pub error: Option<String>,
+    pub details: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -79,11 +115,19 @@ pub enum StreamState {
     Error,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ToolStatus {
+    pub adb: bool,
+    pub scrcpy: bool,
+    pub kdeconnect_cli: bool,
+    pub kdeconnectd: bool,
+}
+
 pub struct PhoneManager {
     devices: Arc<Mutex<HashMap<String, PhoneDevice>>>,
     active_streams: Arc<Mutex<HashMap<String, StreamStatus>>>,
+    stream_processes: Arc<Mutex<HashMap<String, tokio::process::Child>>>,
     kdeconnect_process: Arc<Mutex<Option<tokio::process::Child>>>,
-    scrcpy_process: Arc<Mutex<Option<tokio::process::Child>>>,
 }
 
 impl PhoneManager {
@@ -91,24 +135,28 @@ impl PhoneManager {
         Self {
             devices: Arc::new(Mutex::new(HashMap::new())),
             active_streams: Arc::new(Mutex::new(HashMap::new())),
+            stream_processes: Arc::new(Mutex::new(HashMap::new())),
             kdeconnect_process: Arc::new(Mutex::new(None)),
-            scrcpy_process: Arc::new(Mutex::new(None)),
         }
     }
 
     pub async fn discover_devices(&self) -> Result<Vec<PhoneDevice>> {
         let mut devices = Vec::new();
-        
-        // 1. ADB devices (USB)
+
         if let Ok(adb_devices) = self.list_adb_devices().await {
             devices.extend(adb_devices);
         }
 
-        // 2. mDNS discovery (KDE Connect, scrcpy TCP) - simplified for now
-        // mDNS discovery would require proper mdns crate usage
-        
-        // Update cache
+        if let Ok(kde_devices) = self.list_kdeconnect_devices().await {
+            for kd in kde_devices {
+                if !devices.iter().any(|d| d.id == kd.id || d.name == kd.name) {
+                    devices.push(kd);
+                }
+            }
+        }
+
         let mut cache = self.devices.lock().await;
+        cache.clear();
         for d in &devices {
             cache.insert(d.id.clone(), d.clone());
         }
@@ -120,183 +168,547 @@ impl PhoneManager {
         self.devices.lock().await.values().cloned().collect()
     }
 
-    pub async fn start_stream(&self, config: StreamConfig) -> Result<StreamStatus> {
-        let stream_id = Uuid::new_v4().to_string();
-        let status = StreamStatus {
-            stream_id: stream_id.clone(),
-            device_id: config.device_id.clone(),
-            capability: config.capability.clone(),
-            status: StreamState::Starting,
-            url: None,
-            error: None,
-        };
-
-        self.active_streams.lock().await.insert(stream_id.clone(), status.clone());
-
-        let result = match config.capability {
-            Capability::Camera => self.start_camera_stream(&config).await,
-            Capability::Microphone => self.start_mic_stream(&config).await,
-            Capability::Screen => self.start_scrcpy_stream(&config).await,
-            Capability::KdeConnect => self.start_kdeconnect().await,
-            _ => Err(anyhow::anyhow!("Unsupported capability")),
-        };
-
-        let mut final_status = status;
-        match result {
-            Ok(url) => {
-                final_status.status = StreamState::Running;
-                final_status.url = Some(url);
-            }
-            Err(e) => {
-                final_status.status = StreamState::Error;
-                final_status.error = Some(e.to_string());
-            }
-        }
-
-        self.active_streams.lock().await.insert(stream_id, final_status.clone());
-        Ok(final_status)
-    }
-
-    pub async fn stop_stream(&self, stream_id: &str) -> Result<()> {
-        self.active_streams.lock().await.remove(stream_id);
-        Ok(())
-    }
-
-    pub async fn get_streams(&self) -> Vec<StreamStatus> {
-        self.active_streams.lock().await.values().cloned().collect()
-    }
-
     pub async fn get_devices_cached(&self) -> Vec<PhoneDevice> {
         self.devices.lock().await.values().cloned().collect()
-    }
-
-    // Synchronous wrappers for UI thread
-    pub fn get_streams_sync(&self) -> Vec<StreamStatus> {
-        futures::executor::block_on(self.get_streams())
     }
 
     pub fn get_devices_cached_sync(&self) -> Vec<PhoneDevice> {
         futures::executor::block_on(self.get_devices_cached())
     }
 
-    pub fn get_devices_sync(&self) -> Vec<PhoneDevice> {
-        futures::executor::block_on(self.get_devices())
-    }
-
     pub fn discover_devices_sync(&self) -> Result<Vec<PhoneDevice>> {
         futures::executor::block_on(self.discover_devices())
+    }
+
+    pub fn get_streams_sync(&self) -> Vec<StreamStatus> {
+        futures::executor::block_on(self.get_streams())
+    }
+
+    pub async fn get_streams(&self) -> Vec<StreamStatus> {
+        self.active_streams.lock().await.values().cloned().collect()
+    }
+
+    pub async fn start_stream(&self, config: StreamConfig) -> Result<StreamStatus> {
+        let stream_id = Uuid::new_v4().to_string();
+        let mut status = StreamStatus {
+            stream_id: stream_id.clone(),
+            device_id: config.device_id.clone(),
+            capability: config.capability.clone(),
+            status: StreamState::Starting,
+            url: None,
+            error: None,
+            details: None,
+        };
+
+        self.active_streams
+            .lock()
+            .await
+            .insert(stream_id.clone(), status.clone());
+
+        let result = match config.capability {
+            Capability::Camera => self.start_camera_stream(&config).await,
+            Capability::Microphone => self.start_mic_stream(&config).await,
+            Capability::Screen => self.start_scrcpy_stream(&config, &stream_id).await,
+            Capability::KdeConnect => self.start_kdeconnect(&stream_id).await,
+            Capability::FileTransfer => Err(anyhow!("Use file transfer actions from UI")),
+            _ => Err(anyhow!("Unsupported capability")),
+        };
+
+        match result {
+            Ok((url, details)) => {
+                status.status = StreamState::Running;
+                status.url = Some(url);
+                status.details = details;
+            }
+            Err(e) => {
+                status.status = StreamState::Error;
+                status.error = Some(e.to_string());
+            }
+        }
+
+        self.active_streams
+            .lock()
+            .await
+            .insert(stream_id, status.clone());
+        Ok(status)
+    }
+
+    pub async fn stop_stream(&self, stream_id: &str) -> Result<()> {
+        if let Some(mut child) = self.stream_processes.lock().await.remove(stream_id) {
+            let _ = child.kill().await;
+        }
+        self.active_streams.lock().await.remove(stream_id);
+        Ok(())
+    }
+
+    pub async fn stop_all(&self) -> Result<()> {
+        let ids: Vec<String> = self
+            .stream_processes
+            .lock()
+            .await
+            .keys()
+            .cloned()
+            .collect();
+        for id in ids {
+            let _ = self.stop_stream(&id).await;
+        }
+        if let Some(mut child) = self.kdeconnect_process.lock().await.take() {
+            let _ = child.kill().await;
+        }
+        Ok(())
+    }
+
+    pub async fn check_tools(&self) -> ToolStatus {
+        ToolStatus {
+            adb: Command::new("adb").arg("version").output().await.is_ok(),
+            scrcpy: Command::new("scrcpy")
+                .arg("--version")
+                .output()
+                .await
+                .is_ok(),
+            kdeconnect_cli: Command::new("kdeconnect-cli")
+                .arg("--version")
+                .output()
+                .await
+                .is_ok(),
+            kdeconnectd: Command::new("kdeconnectd")
+                .arg("--version")
+                .output()
+                .await
+                .is_ok(),
+        }
+    }
+
+    pub fn check_tools_sync(&self) -> ToolStatus {
+        futures::executor::block_on(self.check_tools())
     }
 
     async fn list_adb_devices(&self) -> Result<Vec<PhoneDevice>> {
         let output = Command::new("adb")
             .args(["devices", "-l"])
             .output()
-            .await?;
+            .await
+            .context("adb not found. Install Android platform-tools and add to PATH")?;
         let stdout = String::from_utf8_lossy(&output.stdout);
-        
+
         let mut devices = Vec::new();
         for line in stdout.lines().skip(1) {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() >= 2 && parts[1] == "device" {
-                let serial = parts[0];
-                // Get model name
-                let model_output = Command::new("adb")
-                    .args(["-s", serial, "shell", "getprop", "ro.product.model"])
-                    .output()
-                    .await?;
-                let model = String::from_utf8_lossy(&model_output.stdout).trim().to_string();
-                
-                devices.push(PhoneDevice {
-                    id: serial.to_string(),
-                    name: model.clone(),
-                    model,
-                    ip: "usb".to_string(),
-                    port: 5555,
-                    transport: TransportType::USB,
-                    capabilities: vec![
-                        Capability::Camera, 
-                        Capability::Microphone, 
-                        Capability::Screen, 
-                        Capability::FileTransfer,
-                        Capability::KdeConnect,
-                    ],
-                    last_seen: SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs(),
-                });
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
             }
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() < 2 {
+                continue;
+            }
+            let serial = parts[0].to_string();
+            let state = parts[1].to_string();
+            if state != "device" && state != "unauthorized" && state != "offline" {
+                continue;
+            }
+
+            let mut model = serial.clone();
+            let mut product = String::new();
+            for p in &parts[2..] {
+                if let Some(v) = p.strip_prefix("model:") {
+                    model = v.replace('_', " ");
+                }
+                if let Some(v) = p.strip_prefix("product:") {
+                    product = v.to_string();
+                }
+            }
+            if model == serial {
+                if let Ok(model_output) = Command::new("adb")
+                    .args(["-s", &serial, "shell", "getprop", "ro.product.model"])
+                    .output()
+                    .await
+                {
+                    let m = String::from_utf8_lossy(&model_output.stdout)
+                        .trim()
+                        .to_string();
+                    if !m.is_empty() {
+                        model = m;
+                    }
+                }
+            }
+
+            let transport = if serial.contains(':')
+                || serial.starts_with("192.168.")
+                || serial.starts_with("10.")
+                || serial.starts_with("100.")
+            {
+                TransportType::Wifi
+            } else {
+                TransportType::USB
+            };
+            let (ip, port) = parse_ip_port(&serial);
+
+            devices.push(PhoneDevice {
+                id: serial.clone(),
+                name: if product.is_empty() {
+                    model.clone()
+                } else {
+                    format!("{} ({})", model, product)
+                },
+                model,
+                ip,
+                port,
+                transport,
+                capabilities: vec![
+                    Capability::Camera,
+                    Capability::Microphone,
+                    Capability::Screen,
+                    Capability::FileTransfer,
+                    Capability::Clipboard,
+                    Capability::Notifications,
+                    Capability::KdeConnect,
+                ],
+                last_seen: now_ts(),
+                status: state,
+            });
         }
         Ok(devices)
     }
 
-    async fn start_camera_stream(&self, _config: &StreamConfig) -> Result<String> {
-        // Placeholder - would implement WebRTC camera streaming
-        Ok("webrtc://camera/stream".to_string())
+    async fn list_kdeconnect_devices(&self) -> Result<Vec<PhoneDevice>> {
+        let output = Command::new("kdeconnect-cli")
+            .args(["-l", "--name-only"])
+            .output()
+            .await
+            .context("kdeconnect-cli not available")?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut devices = Vec::new();
+        for line in stdout.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            devices.push(PhoneDevice {
+                id: format!("kde:{}", line),
+                name: line.to_string(),
+                model: "KDE Connect".to_string(),
+                ip: "lan".to_string(),
+                port: 1716,
+                transport: TransportType::Wifi,
+                capabilities: vec![
+                    Capability::KdeConnect,
+                    Capability::FileTransfer,
+                    Capability::Clipboard,
+                    Capability::Notifications,
+                ],
+                last_seen: now_ts(),
+                status: "paired/known".to_string(),
+            });
+        }
+        Ok(devices)
     }
 
-    async fn start_mic_stream(&self, _config: &StreamConfig) -> Result<String> {
-        // Placeholder - would implement WebRTC audio streaming
-        Ok("webrtc://mic/stream".to_string())
+    pub async fn connect_adb_tcp(&self, ip: &str, port: u16) -> Result<String> {
+        let target = format!("{}:{}", ip.trim(), port);
+        let output = Command::new("adb").args(["connect", &target]).output().await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(out.trim().to_string())
     }
 
-    async fn start_scrcpy_stream(&self, config: &StreamConfig) -> Result<String> {
+    pub async fn disconnect_adb(&self, id: &str) -> Result<String> {
+        let output = Command::new("adb").args(["disconnect", id]).output().await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(out.trim().to_string())
+    }
+
+    pub async fn adb_pair(&self, ip: &str, port: u16, code: &str) -> Result<String> {
+        let target = format!("{}:{}", ip.trim(), port);
+        let output = Command::new("adb")
+            .args(["pair", &target, code.trim()])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(out.trim().to_string())
+    }
+
+    pub async fn adb_tcpip(&self, device_id: &str, port: u16) -> Result<String> {
+        let output = Command::new("adb")
+            .args(["-s", device_id, "tcpip", &port.to_string()])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(out.trim().to_string())
+    }
+
+    pub async fn adb_push(&self, device_id: &str, local: &str, remote: &str) -> Result<String> {
+        let output = Command::new("adb")
+            .args(["-s", device_id, "push", local, remote])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() {
+            return Err(anyhow!(out));
+        }
+        Ok(out.trim().to_string())
+    }
+
+    pub async fn adb_pull(&self, device_id: &str, remote: &str, local: &str) -> Result<String> {
+        let output = Command::new("adb")
+            .args(["-s", device_id, "pull", remote, local])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() {
+            return Err(anyhow!(out));
+        }
+        Ok(out.trim().to_string())
+    }
+
+    pub async fn kdeconnect_ping(&self, device: &str) -> Result<String> {
+        let name = device.strip_prefix("kde:").unwrap_or(device);
+        let output = Command::new("kdeconnect-cli")
+            .args(["--name", name, "--ping"])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if output.status.success() {
+            return Ok(out.trim().to_string());
+        }
+        let output = Command::new("kdeconnect-cli")
+            .args(["--device", device, "--ping"])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() {
+            return Err(anyhow!(out));
+        }
+        Ok(out.trim().to_string())
+    }
+
+    pub async fn kdeconnect_share(&self, device: &str, path: &str) -> Result<String> {
+        let name = device.strip_prefix("kde:").unwrap_or(device);
+        let output = Command::new("kdeconnect-cli")
+            .args(["--name", name, "--share", path])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if output.status.success() {
+            return Ok(out.trim().to_string());
+        }
+        let output = Command::new("kdeconnect-cli")
+            .args(["--device", device, "--share", path])
+            .output()
+            .await?;
+        let out = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() {
+            return Err(anyhow!(out));
+        }
+        Ok(out.trim().to_string())
+    }
+
+    pub async fn open_url(&self, url: &str) -> Result<()> {
+        Command::new("cmd").args(["/C", "start", "", url]).spawn()?;
+        Ok(())
+    }
+
+    async fn start_camera_stream(&self, config: &StreamConfig) -> Result<(String, Option<String>)> {
+        // DroidCam / IP Webcam style: open MJPEG/video endpoint in browser/VLC.
+        let ip = config.remote_ip.clone().unwrap_or_default();
+        let port = config.remote_port.unwrap_or(4747);
+        if ip.trim().is_empty() {
+            return Ok((
+                "camera://configure".to_string(),
+                Some("أدخل IP الهاتف ومنفذ DroidCam/IP Webcam (مثال 4747) ثم Start. يمكن أيضًا استخدام scrcpy لعرض الشاشة/الكاميرا حسب الإعداد.".to_string()),
+            ));
+        }
+        let url = format!("http://{}:{}/video", ip.trim(), port);
+        let _ = self.open_url(&url).await;
+        Ok((url, Some("تم فتح بث الكاميرا. تأكد أن تطبيق DroidCam/IP Webcam يعمل على الهاتف.".to_string())))
+    }
+
+    async fn start_mic_stream(&self, config: &StreamConfig) -> Result<(String, Option<String>)> {
+        // WO Mic style: best-effort helper (open client or audio URL)
+        let ip = config.remote_ip.clone().unwrap_or_default();
+        let port = config.remote_port.unwrap_or(8123);
+        if ip.trim().is_empty() {
+            // Try WO Mic client default install path
+            let _ = Command::new("cmd")
+                .args(["/C", "start", "", "C:\\Program Files\\WO Mic\\WOMicClient.exe"])
+                .spawn();
+            return Ok((
+                "mic://configure".to_string(),
+                Some("لم يتم تحديد IP. إذا كان WO Mic مثبتًا سيفتح الآن. اختر Transport (USB/WiFi/Bluetooth) ثم Connect. بديل: أدخل IP/Port لمصدر صوت HTTP.".to_string()),
+            ));
+        }
+        let url = format!("http://{}:{}/audio.wav", ip.trim(), port);
+        let _ = self.open_url(&url).await;
+        Ok((url, Some("تم فتح مصدر الصوت. لأفضلLatency وجودة استخدم WO Mic Client + Driver على Windows.".to_string())))
+    }
+
+    async fn start_scrcpy_stream(
+        &self,
+        config: &StreamConfig,
+        stream_id: &str,
+    ) -> Result<(String, Option<String>)> {
         let device_id = &config.device_id;
-        let resolution = config.resolution.as_deref().unwrap_or("1920x1080");
+        if device_id.trim().is_empty() {
+            return Err(anyhow!("No device selected"));
+        }
+        let max_size = config
+            .resolution
+            .as_deref()
+            .unwrap_or("1280")
+            .split('x')
+            .next()
+            .unwrap_or("1280");
         let bitrate = config.bitrate.unwrap_or(8000);
         let fps = config.fps.unwrap_or(30);
-        
-        // Check if scrcpy is available
+
         let scrcpy_check = Command::new("scrcpy").arg("--version").output().await;
         if scrcpy_check.is_err() {
-            return Err(anyhow::anyhow!("scrcpy not installed. Download from https://github.com/Genymobile/scrcpy/releases"));
+            return Err(anyhow!(
+                "scrcpy not installed. Download from https://github.com/Genymobile/scrcpy/releases"
+            ));
         }
-        
-        let mut cmd = Command::new("scrcpy");
-        cmd.arg("-s").arg(device_id)
-           .arg("--max-size").arg(resolution.split('x').next().unwrap_or("1920"))
-           .arg("--bit-rate").arg(&format!("{}M", bitrate / 1000))
-           .arg("--max-fps").arg(&fps.to_string())
-           .arg("--no-audio")
-           .arg("--window-title").arg(&format!("URT - {}", device_id))
-           .arg("--stay-awake")
-           .arg("--show-touches");
-        
-        let child = tokio::process::Command::from(cmd)
+
+        let mut cmd = tokio::process::Command::new("scrcpy");
+        cmd.arg("-s")
+            .arg(device_id)
+            .arg("--max-size")
+            .arg(max_size)
+            .arg("--video-bit-rate")
+            .arg(format!("{}K", bitrate.max(500)))
+            .arg("--max-fps")
+            .arg(fps.to_string())
+            .arg("--window-title")
+            .arg(format!("URT Screen - {}", device_id));
+
+        // scrcpy 2+ audio can be enabled; keep optional
+        if !config.audio {
+            cmd.arg("--no-audio");
+        }
+        if config.no_control {
+            cmd.arg("--no-control");
+        }
+        if config.stay_awake {
+            cmd.arg("--stay-awake");
+        }
+        if config.turn_screen_off {
+            cmd.arg("--turn-screen-off");
+        }
+        if config.always_on_top {
+            cmd.arg("--always-on-top");
+        }
+        if config.fullscreen {
+            cmd.arg("--fullscreen");
+        }
+        if config.show_touches {
+            cmd.arg("--show-touches");
+        }
+        if let Some(rec) = &config.record_path {
+            if !rec.trim().is_empty() {
+                // ensure parent exists best-effort
+                if let Some(parent) = PathBuf::from(rec).parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                cmd.arg("--record").arg(rec.trim());
+            }
+        }
+
+        let child = cmd
             .kill_on_drop(true)
-            .spawn()?;
-        
-        // Store process
-        *self.scrcpy_process.lock().await = Some(child);
-        
-        Ok(format!("scrcpy://{}", device_id))
+            .spawn()
+            .context("Failed to start scrcpy")?;
+        self.stream_processes
+            .lock()
+            .await
+            .insert(stream_id.to_string(), child);
+        Ok((
+            format!("scrcpy://{}", device_id),
+            Some(format!(
+                "scrcpy started ({}fps, {}kbps, max {})",
+                fps, bitrate, max_size
+            )),
+        ))
     }
 
-    async fn start_kdeconnect(&self) -> Result<String> {
-        // Check if kdeconnectd is available
-        let kdeconnect_check = Command::new("kdeconnectd").arg("--version").output().await;
-        if kdeconnect_check.is_err() {
-            return Err(anyhow::anyhow!("KDE Connect not installed. Install from https://kdeconnect.kde.org/"));
+    async fn start_kdeconnect(&self, _stream_id: &str) -> Result<(String, Option<String>)> {
+        let cli = Command::new("kdeconnect-cli").arg("--version").output().await;
+        if cli.is_err() {
+            return Err(anyhow!(
+                "KDE Connect not installed. Install from https://kdeconnect.kde.org/"
+            ));
         }
-        
-        let child = tokio::process::Command::new("kdeconnectd")
-            .arg("--daemon")
-            .kill_on_drop(true)
-            .spawn()?;
-        
-        *self.kdeconnect_process.lock().await = Some(child);
-        
-        Ok("kdeconnect://daemon".to_string())
-    }
 
-    pub async fn stop_scrcpy(&self) -> Result<()> {
-        if let Some(mut child) = self.scrcpy_process.lock().await.take() {
-            child.kill().await?;
+        // Try to start daemon/app best-effort (may already be running)
+        let mut started = false;
+        for candidate in ["kdeconnect-app", "kdeconnect-indicator", "kdeconnectd"] {
+            if let Ok(child) = tokio::process::Command::new(candidate)
+                .kill_on_drop(true)
+                .spawn()
+            {
+                *self.kdeconnect_process.lock().await = Some(child);
+                started = true;
+                break;
+            }
         }
-        Ok(())
-    }
 
-    pub async fn stop_kdeconnect(&self) -> Result<()> {
-        if let Some(mut child) = self.kdeconnect_process.lock().await.take() {
-            child.kill().await?;
-        }
-        Ok(())
+        let msg = if started {
+            "KDE Connect process started. Pair your phone from KDE Connect app."
+        } else {
+            "KDE Connect CLI detected. افتح KDE Connect على الهاتف/الكمبيوتر وأكمل المزاوجة."
+        };
+        Ok(("kdeconnect://devices".to_string(), Some(msg.to_string())))
     }
+}
+
+fn now_ts() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn parse_ip_port(id: &str) -> (String, u16) {
+    if let Some((ip, port)) = id.rsplit_once(':') {
+        if let Ok(p) = port.parse::<u16>() {
+            return (ip.to_string(), p);
+        }
+    }
+    ("usb".to_string(), 5555)
 }

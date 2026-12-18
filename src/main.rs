@@ -8,7 +8,7 @@ use single_instance::SingleInstance;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
-use tracing::{error, info, warn};
+use tracing::info;
 
 mod phone;
 mod ui;
@@ -39,11 +39,13 @@ async fn main() -> Result<()> {
     let phone_manager = Arc::new(Mutex::new(PhoneManager::new()));
     
     // Discover devices on startup
-    let mut mgr = phone_manager.lock().await;
-    let _ = mgr.discover_devices().await;
+    {
+        let mgr = phone_manager.lock().await;
+        let _ = mgr.discover_devices().await;
+    }
 
     // Create channels for async communication
-    let (tx, mut rx) = mpsc::unbounded_channel::<ui::AppEvent>();
+    let (tx, _rx) = mpsc::unbounded_channel::<ui::AppEvent>();
     let tx_clone = tx.clone();
 
     // Spawn background device discovery
@@ -52,7 +54,7 @@ async fn main() -> Result<()> {
         let mut interval = tokio::time::interval(Duration::from_secs(30));
         loop {
             interval.tick().await;
-            let mut mgr = phone_manager_bg.lock().await;
+            let mgr = phone_manager_bg.lock().await;
             let _ = mgr.discover_devices().await;
             let _ = tx_clone.send(ui::AppEvent::DevicesUpdated);
         }
@@ -74,8 +76,8 @@ async fn main() -> Result<()> {
     // Native GUI options
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 700.0])
-            .with_min_inner_size([700.0, 500.0])
+            .with_inner_size([1100.0, 760.0])
+            .with_min_inner_size([980.0, 640.0])
             .with_title("URT Phone Tools - Universal Remote Toolkit")
             .with_icon(load_icon())
             .with_visible(true)
@@ -94,6 +96,7 @@ async fn main() -> Result<()> {
         "URT Phone Tools",
         options,
         Box::new(move |cc| {
+            setup_fonts(&cc.egui_ctx);
             println!("GUI context created, pixels_per_point: {:?}", cc.egui_ctx.pixels_per_point());
             let mut app = PhoneToolsApp::new(
                 phone_manager_clone.clone(),
@@ -124,21 +127,57 @@ fn load_icon() -> egui::IconData {
     for y in 0..32 {
         for x in 0..32 {
             let idx = (y * 32 + x) * 4;
-            // Draw a simple phone shape
             let in_phone = x >= 8 && x < 24 && y >= 2 && y < 30;
             let in_screen = x >= 10 && x < 22 && y >= 5 && y < 25;
             let in_camera = x >= 14 && x < 18 && y == 3;
-            
             if in_phone {
                 if in_screen {
-                    rgba[idx] = 30; rgba[idx+1] = 144; rgba[idx+2] = 255; rgba[idx+3] = 255; // Blue screen
+                    rgba[idx] = 30; rgba[idx+1] = 144; rgba[idx+2] = 255; rgba[idx+3] = 255;
                 } else if in_camera {
-                    rgba[idx] = 0; rgba[idx+1] = 0; rgba[idx+2] = 0; rgba[idx+3] = 255; // Black camera
+                    rgba[idx] = 0; rgba[idx+1] = 0; rgba[idx+2] = 0; rgba[idx+3] = 255;
                 } else {
-                    rgba[idx] = 50; rgba[idx+1] = 50; rgba[idx+2] = 50; rgba[idx+3] = 255; // Dark gray body
+                    rgba[idx] = 50; rgba[idx+1] = 50; rgba[idx+2] = 50; rgba[idx+3] = 255;
                 }
             }
         }
     }
     egui::IconData { rgba, width: 32, height: 32 }
+}
+
+fn setup_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    // Prefer Windows fonts with Arabic support for clean UI text.
+    let candidates = [
+        ("segoeui", "C:\\Windows\\Fonts\\segoeui.ttf"),
+        ("tahoma", "C:\\Windows\\Fonts\\tahoma.ttf"),
+        ("arial", "C:\\Windows\\Fonts\\arial.ttf"),
+    ];
+    let mut installed = Vec::new();
+    for (name, path) in candidates {
+        if let Ok(data) = std::fs::read(path) {
+            fonts.font_data.insert(name.to_owned(), egui::FontData::from_owned(data));
+            installed.push(name.to_owned());
+        }
+    }
+    if !installed.is_empty() {
+        let prop = fonts.families.entry(egui::FontFamily::Proportional).or_default();
+        for name in installed.iter().rev() {
+            prop.insert(0, name.clone());
+        }
+        let mono = fonts.families.entry(egui::FontFamily::Monospace).or_default();
+        if let Some(first) = installed.first() {
+            mono.insert(0, first.clone());
+        }
+        ctx.set_fonts(fonts);
+    }
+
+    let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    style.spacing.button_padding = egui::vec2(14.0, 8.0);
+    style.spacing.window_margin = egui::Margin::same(12.0);
+    style.visuals.widgets.noninteractive.rounding = egui::Rounding::same(8.0);
+    style.visuals.widgets.inactive.rounding = egui::Rounding::same(8.0);
+    style.visuals.widgets.hovered.rounding = egui::Rounding::same(8.0);
+    style.visuals.widgets.active.rounding = egui::Rounding::same(8.0);
+    ctx.set_style(style);
 }
